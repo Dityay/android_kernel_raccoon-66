@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "OPLUS Ported Drivers"
+
+config OPLUS_FEATURE_HANS
+	tristate "OPLUS HANS freezer communication channel"
+	default n
+	help
+	  Key events (signal/network package/binder) report to HANS native.
+
+config OPLUS_FEATURE_FREQQOS_MONITOR
+	tristate "OPLUS FreqQoS monitor"
+	default n
+	help
+	  Monitor freq_qos add/update/remove requests.
+
+config OPLUS_FEATURE_KSWAPD_OPT
+	tristate "OPLUS kswapd optimization"
+	default n
+	help
+	  OPLUS kswapd allocation/reclaim optimization hooks.
+
+config OPLUS_FEATURE_PROACTIVE_COMPACT
+	tristate "OPLUS proactive compaction"
+	default n
+
+config OPLUS_FEATURE_DUMP_TASKS_MEM
+	tristate "OPLUS dump tasks memory"
+	default n
+
+config OPLUS_FEATURE_SIGKILL_DIAGNOSIS
+	tristate "OPLUS sigkill diagnosis"
+	default n
+
+endmenu
