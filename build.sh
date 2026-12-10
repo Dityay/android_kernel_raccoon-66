@@ -65,7 +65,7 @@ make -j17 O="$OUT_DIR" CC=clang LLVM=1 LLVM_IAS=1 KCFLAGS="-w" || exit 1
 
 # Clean up old kernel zip files
 echo "Cleaning up old kernel zip files..."
-find "$KERNEL_DIR" -maxdepth 1 -type f -name "Raccoon-66-*.zip" -exec rm -v {} \;
+find "$KERNEL_DIR" -maxdepth 1 -type f -name "Bscotch-66-*.zip" -exec rm -v {} \;
 
 # Create temporary anykernel directory
 TIME=$(date "+%Y%m%d-%H%M%S")
@@ -92,7 +92,7 @@ fi
 
 # Create zip file in kernel root directory
 echo "Creating zip package..."
-ZIP_NAME="Raccoon-66-$TIME.zip"
+ZIP_NAME="Bscotch-66-$TIME.zip"
 cd "$TEMP_ANY_KERNEL_DIR"
 zip -r9 "$KERNEL_DIR/$ZIP_NAME" ./*
 cd ..
