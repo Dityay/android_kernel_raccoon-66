@@ -95,4 +95,8 @@ config OPLUS_FEATURE_HEALTHINFO
 	tristate "OPLUS GKI-safe HealthInfo monitor"
 	default n
 
+config OPLUS_FEATURE_NANDSWAP
+	tristate "OPLUS GKI-safe nandswap and Athena memcg adapter"
+	default n
+
 endmenu
