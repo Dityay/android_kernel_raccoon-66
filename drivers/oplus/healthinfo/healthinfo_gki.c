@@ -22,7 +22,10 @@
 #include <linux/sched/rt.h>
 #include <linux/vmalloc.h>
 #include <linux/mm.h>
+#include <linux/vmstat.h>
+#include <linux/atomic.h>
 #include <trace/events/sched.h>
+#include <trace/events/vmscan.h>
 
 enum hi_sched_type {
 	HI_IOWAIT = 0,
@@ -90,7 +93,14 @@ static int global_process_reclaim_enable = 1;
 static DEFINE_MUTEX(cpu_loading_mutex);
 static u64 hi_prev_busy;
 static u64 hi_prev_total;
+static u64 hi_last_pct;
 static bool hi_cpu_inited;
+static atomic64_t hi_kswapd_wakes = ATOMIC64_INIT(0);
+
+static void hi_kswapd_wake_cb(void *data, int nid, int zid, int order)
+{
+	atomic64_inc(&hi_kswapd_wakes);
+}
 
 static void hi_bucket_record(struct hi_stat_bucket *b, u64 ms,
 			     int low_th, int high_th)
@@ -261,6 +271,9 @@ static ssize_t cpu_loading_read(struct file *filp, char __user *buff,
 		pct = div64_u64((busy - hi_prev_busy) * 100, total - hi_prev_total);
 		if (pct > 100)
 			pct = 100;
+		hi_last_pct = pct;
+	} else {
+		pct = hi_last_pct;
 	}
 	hi_prev_busy = busy;
 	hi_prev_total = total;
@@ -294,6 +307,52 @@ static ssize_t cpu_info_read(struct file *filp, char __user *buff,
 
 static const struct proc_ops proc_cpu_info_fops = {
 	.proc_read = cpu_info_read,
+	.proc_lseek = default_llseek,
+};
+
+static ssize_t kswapd_loading_read(struct file *filp, char __user *buff,
+				   size_t count, loff_t *ppos)
+{
+	char buf[32];
+	int len = scnprintf(buf, sizeof(buf), "%lld\n",
+			    atomic64_read(&hi_kswapd_wakes));
+
+	return simple_read_from_buffer(buff, count, ppos, buf, len);
+}
+
+static const struct proc_ops proc_kswapd_loading_fops = {
+	.proc_read = kswapd_loading_read,
+	.proc_lseek = default_llseek,
+};
+
+static ssize_t kmalloc_used_read(struct file *filp, char __user *buff,
+				 size_t count, loff_t *ppos)
+{
+	char buf[32];
+	unsigned long bytes = global_node_page_state(NR_SLAB_RECLAIMABLE_B) +
+			      global_node_page_state(NR_SLAB_UNRECLAIMABLE_B);
+	int len = scnprintf(buf, sizeof(buf), "%lu\n", bytes >> 10);
+
+	return simple_read_from_buffer(buff, count, ppos, buf, len);
+}
+
+static const struct proc_ops proc_kmalloc_used_fops = {
+	.proc_read = kmalloc_used_read,
+	.proc_lseek = default_llseek,
+};
+
+static ssize_t vmalloc_used_read(struct file *filp, char __user *buff,
+				 size_t count, loff_t *ppos)
+{
+	char buf[32];
+	unsigned long kb = vmalloc_nr_pages() << (PAGE_SHIFT - 10);
+	int len = scnprintf(buf, sizeof(buf), "%lu\n", kb);
+
+	return simple_read_from_buffer(buff, count, ppos, buf, len);
+}
+
+static const struct proc_ops proc_vmalloc_used_fops = {
+	.proc_read = vmalloc_used_read,
 	.proc_lseek = default_llseek,
 };
 
@@ -415,7 +474,7 @@ static const struct proc_ops proc_sched_latency_thresh_fops = {
 
 static int __init oplus_healthinfo_gki_init(void)
 {
-	int i;
+	int i, cpu;
 
 	for (i = 0; i < HI_MAX; i++) {
 		spin_lock_init(&hi_stats[i].lock);
@@ -426,9 +485,22 @@ static int __init oplus_healthinfo_gki_init(void)
 		}
 	}
 
+	for_each_online_cpu(cpu) {
+		u64 *cpustat = kcpustat_cpu(cpu).cpustat;
+		u64 b = cpustat[CPUTIME_USER] + cpustat[CPUTIME_NICE] +
+			cpustat[CPUTIME_SYSTEM] + cpustat[CPUTIME_IRQ] +
+			cpustat[CPUTIME_SOFTIRQ];
+		u64 idle = cpustat[CPUTIME_IDLE] + cpustat[CPUTIME_IOWAIT];
+
+		hi_prev_busy += b;
+		hi_prev_total += b + idle;
+	}
+	hi_cpu_inited = true;
+
 	register_trace_sched_stat_iowait(hi_iowait_cb, NULL);
 	register_trace_sched_stat_blocked(hi_blocked_cb, NULL);
 	register_trace_sched_stat_wait(hi_wait_cb, NULL);
+	register_trace_mm_vmscan_kswapd_wake(hi_kswapd_wake_cb, NULL);
 
 	healthinfo_dir = proc_mkdir("oplus_healthinfo", NULL);
 	if (!healthinfo_dir)
@@ -445,10 +517,10 @@ static int __init oplus_healthinfo_gki_init(void)
 	proc_create("emcdrv_iowait", 0444, healthinfo_dir, &proc_emcdrv_iowait_fops);
 	proc_create("alloc_wait", 0444, healthinfo_dir, &proc_alloc_wait_fops);
 	proc_create("cpu_info", 0444, healthinfo_dir, &proc_cpu_info_fops);
-	proc_create("kswapd_loading", 0444, healthinfo_dir, &proc_zero_fops);
+	proc_create("kswapd_loading", 0444, healthinfo_dir, &proc_kswapd_loading_fops);
 	proc_create("ufs_feature", 0444, healthinfo_dir, &proc_zero_fops);
-	proc_create("kmalloc_used", 0444, healthinfo_dir, &proc_zero_fops);
-	proc_create("vmalloc_used", 0444, healthinfo_dir, &proc_zero_fops);
+	proc_create("kmalloc_used", 0444, healthinfo_dir, &proc_kmalloc_used_fops);
+	proc_create("vmalloc_used", 0444, healthinfo_dir, &proc_vmalloc_used_fops);
 	proc_create("process_reclaim_enable", 0666, healthinfo_dir, &proc_reclaim_enable_fops);
 
 	sched_thresh_dir = proc_mkdir("sched_thresh", healthinfo_dir);
@@ -464,6 +536,7 @@ err_unreg:
 	unregister_trace_sched_stat_iowait(hi_iowait_cb, NULL);
 	unregister_trace_sched_stat_blocked(hi_blocked_cb, NULL);
 	unregister_trace_sched_stat_wait(hi_wait_cb, NULL);
+	unregister_trace_mm_vmscan_kswapd_wake(hi_kswapd_wake_cb, NULL);
 	return -ENOMEM;
 }
 
@@ -472,6 +545,7 @@ static void __exit oplus_healthinfo_gki_exit(void)
 	unregister_trace_sched_stat_iowait(hi_iowait_cb, NULL);
 	unregister_trace_sched_stat_blocked(hi_blocked_cb, NULL);
 	unregister_trace_sched_stat_wait(hi_wait_cb, NULL);
+	unregister_trace_mm_vmscan_kswapd_wake(hi_kswapd_wake_cb, NULL);
 	tracepoint_synchronize_unregister();
 	proc_remove(healthinfo_dir);
 }
