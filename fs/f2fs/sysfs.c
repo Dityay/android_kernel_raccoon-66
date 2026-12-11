@@ -1179,6 +1179,40 @@ NM_INFO_GENERAL_RW_ATTR(dirty_nats_ratio);
 F2FS_RW_ATTR(F2FS_SBI, f2fs_super_block, extension_list, extension_list);
 F2FS_SBI_RW_ATTR(gc_idle, gc_mode);
 F2FS_SBI_RW_ATTR(gc_urgent, gc_mode);
+
+static ssize_t oplus_defrag_show(struct f2fs_attr *a,
+				 struct f2fs_sb_info *sbi, char *buf)
+{
+	return sysfs_emit(buf, "%d\n", sbi->gc_mode == GC_URGENT_HIGH ? 1 : 0);
+}
+
+static ssize_t oplus_defrag_store(struct f2fs_attr *a,
+				  struct f2fs_sb_info *sbi,
+				  const char *buf, size_t len)
+{
+	unsigned long val;
+	int ret;
+
+	ret = kstrtoul(skip_spaces(buf), 0, &val);
+	if (ret)
+		return ret;
+
+	if (val == 1) {
+		sbi->gc_mode = GC_URGENT_HIGH;
+		if (sbi->gc_thread) {
+			sbi->gc_thread->gc_wake = true;
+			wake_up_interruptible_all(&sbi->gc_thread->gc_wait_queue_head);
+		}
+	} else if (val == 0) {
+		sbi->gc_mode = GC_NORMAL;
+	} else {
+		return -EINVAL;
+	}
+	return len;
+}
+
+static struct f2fs_attr f2fs_attr_oplus_defrag =
+	__ATTR(oplus_defrag, 0644, oplus_defrag_show, oplus_defrag_store);
 F2FS_SBI_RW_ATTR(cp_interval, interval_time[CP_TIME]);
 F2FS_SBI_RW_ATTR(idle_interval, interval_time[REQ_TIME]);
 F2FS_SBI_RW_ATTR(discard_idle_interval, interval_time[DISCARD_TIME]);
@@ -1324,6 +1358,7 @@ static struct attribute *f2fs_attrs[] = {
 	ATTR_LIST(gc_valid_thresh_ratio),
 	ATTR_LIST(gc_idle),
 	ATTR_LIST(gc_urgent),
+	ATTR_LIST(oplus_defrag),
 	ATTR_LIST(reclaim_segments),
 	ATTR_LIST(main_blkaddr),
 	ATTR_LIST(max_small_discards),
