@@ -103,4 +103,8 @@ config OPLUS_FEATURE_JANK_INFO
 	tristate "OPLUS GKI-safe jank_info procfs adapter"
 	default n
 
+config OPLUS_FEATURE_BINDER_OPT
+	tristate "OPLUS GKI-safe binder UX priority adapter"
+	default n
+
 endmenu
