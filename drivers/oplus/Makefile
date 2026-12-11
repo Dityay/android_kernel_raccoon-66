@@ -22,3 +22,4 @@ obj-$(CONFIG_OPLUS_FEATURE_SCHED_ASSIST) += sched_assist/
 obj-$(CONFIG_OPLUS_FEATURE_GAME_OPT) += game_opt/
 obj-$(CONFIG_OPLUS_FEATURE_HEALTHINFO) += healthinfo/
 obj-$(CONFIG_OPLUS_FEATURE_NANDSWAP) += nandswap/
+obj-$(CONFIG_OPLUS_FEATURE_JANK_INFO) += jank_info/
