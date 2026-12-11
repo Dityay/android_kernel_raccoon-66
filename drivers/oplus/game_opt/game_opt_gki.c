@@ -64,6 +64,7 @@ static char gamt_buffer[256];
 static DEFINE_MUTEX(cpu_load_mutex);
 static u64 prev_busy[NR_CPUS];
 static u64 prev_total[NR_CPUS];
+static u64 last_pct[NR_CPUS];
 static bool cpu_load_inited;
 
 static struct proc_dir_entry *game_opt_dir;
@@ -275,6 +276,9 @@ static int cpu_load_show(struct seq_file *m, void *v)
 			pct = div64_u64(d_busy * 100, d_total);
 			if (pct > 100)
 				pct = 100;
+			last_pct[cpu] = pct;
+		} else {
+			pct = last_pct[cpu];
 		}
 		prev_busy[cpu] = busy;
 		prev_total[cpu] = total;
@@ -503,6 +507,19 @@ static int __init oplus_game_opt_gki_init(void)
 		proc_create("target_fps", 0664, task_boost_dir, &target_fps_proc_ops);
 		proc_create("htb_strategy", 0664, task_boost_dir, &htb_strategy_proc_ops);
 	}
+
+	int cpu;
+
+	for_each_online_cpu(cpu) {
+		u64 *cpustat = kcpustat_cpu(cpu).cpustat;
+
+		prev_busy[cpu] = cpustat[CPUTIME_USER] + cpustat[CPUTIME_NICE] +
+				 cpustat[CPUTIME_SYSTEM] + cpustat[CPUTIME_IRQ] +
+				 cpustat[CPUTIME_SOFTIRQ];
+		prev_total[cpu] = prev_busy[cpu] + cpustat[CPUTIME_IDLE] +
+				  cpustat[CPUTIME_IOWAIT];
+	}
+	cpu_load_inited = true;
 
 	pr_info("oplus_game_opt_gki: initialized\n");
 	return 0;
