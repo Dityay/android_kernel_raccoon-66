@@ -55,4 +55,28 @@ config OPLUS_FEATURE_STATS_CALC
 	tristate "OPLUS network stats calc"
 	default n
 
+config OPLUS_FEATURE_KSHRINK_SLABD
+	tristate "OPLUS kshrink slabd"
+	default n
+
+config OPLUS_FEATURE_PCPPAGES_OPT
+	tristate "OPLUS PCP pages optimization"
+	default n
+
+config OPLUS_FEATURE_ABORT_MM_OPT
+	tristate "OPLUS abort mm optimization"
+	default n
+
+config OPLUS_FEATURE_LEVEL_PROTECT
+	tristate "OPLUS memory level & fg protect"
+	default n
+
+config OPLUS_FEATURE_FILE_MONITOR
+	tristate "OPLUS storage file monitor"
+	default n
+
+config OPLUS_FEATURE_STORAGE_IO_METRICS
+	tristate "OPLUS storage IO metrics"
+	default n
+
 endmenu
