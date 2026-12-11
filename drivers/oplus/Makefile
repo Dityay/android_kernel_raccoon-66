@@ -17,3 +17,4 @@ obj-$(CONFIG_OPLUS_FEATURE_ABORT_MM_OPT) += abort_mm_opt/
 obj-$(CONFIG_OPLUS_FEATURE_LEVEL_PROTECT) += levelprotect/
 obj-$(CONFIG_OPLUS_FEATURE_FILE_MONITOR) += fmonitor/
 obj-$(CONFIG_OPLUS_FEATURE_STORAGE_IO_METRICS) += io_metrics/
+obj-$(CONFIG_OPLUS_FEATURE_MM_OSVELTE) += mm_osvelte/

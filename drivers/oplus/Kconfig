@@ -79,4 +79,8 @@ config OPLUS_FEATURE_STORAGE_IO_METRICS
 	tristate "OPLUS storage IO metrics"
 	default n
 
+config OPLUS_FEATURE_MM_OSVELTE
+	tristate "OPLUS mm_osvelte memory stat and lowmem debug"
+	default n
+
 endmenu
