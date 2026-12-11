@@ -87,4 +87,8 @@ config OPLUS_FEATURE_SCHED_ASSIST
 	tristate "OPLUS GKI-safe sched_assist UX adapter"
 	default n
 
+config OPLUS_FEATURE_GAME_OPT
+	tristate "OPLUS GKI-safe game_opt adapter"
+	default n
+
 endmenu
