@@ -23,9 +23,14 @@
 #include <linux/pid.h>
 #include <linux/rcupdate.h>
 #include <linux/string.h>
+#include <linux/ioctl.h>
 #include <uapi/linux/sched.h>
 #include <uapi/linux/sched/types.h>
 #include <trace/events/sched.h>
+
+#define UX_MAGIC			0x27
+#define CMD_UX_READ			_IOR(UX_MAGIC, 0, int[2])
+#define CMD_UX_WRITE			_IOW(UX_MAGIC, 1, int[3])
 
 /* OPLUS sched_assist UX flags (from sa_common.h) */
 #define SA_OPT_CLEAR			(0)
@@ -360,6 +365,37 @@ static const struct proc_ops proc_sched_assist_scene_fops = {
 	.proc_write = proc_sched_assist_scene_write,
 };
 
+static void sa_apply_ux_value(struct task_struct *ux_task, int ux_state)
+{
+	int ux_orig = sa_get_task_ux(ux_task->pid);
+	int ux_original = ux_orig;
+	bool need_update = true;
+
+	if (ux_state == SA_OPT_CLEAR) {
+		ux_orig = (ux_orig & SA_TYPE_ANIMATOR) ? (ux_orig & SA_TYPE_ANIMATOR) : 0;
+	} else if (ux_state & SA_OPT_SET) {
+		if (ux_state & SA_OPT_SET_PRIORITY)
+			ux_orig &= ~SCHED_ASSIST_UX_PRIORITY_MASK;
+		ux_orig |= ux_state & ~(SA_OPT_SET | SA_OPT_SET_PRIORITY);
+	} else if (ux_orig & ux_state) {
+		ux_orig &= ~ux_state;
+	} else {
+		need_update = false;
+	}
+
+	if (need_update) {
+		if (ux_original & SA_TYPE_SWIFT)
+			ux_orig |= SA_TYPE_SWIFT;
+		sa_update_task_boost(ux_task, true, ux_orig, false, 0);
+	}
+}
+
+bool oplus_sa_is_ux_task(pid_t pid)
+{
+	return (sa_get_task_ux(pid) & (SCHED_ASSIST_UX_MASK | SA_TYPE_MQ_VIP)) != 0;
+}
+EXPORT_SYMBOL_GPL(oplus_sa_is_ux_task);
+
 static ssize_t proc_ux_task_write(struct file *file, const char __user *buf,
 				  size_t count, loff_t *ppos)
 {
@@ -411,27 +447,7 @@ static ssize_t proc_ux_task_write(struct file *file, const char __user *buf,
 		rcu_read_unlock();
 
 		if (ux_task) {
-			int ux_orig = sa_get_task_ux(ux_task->pid);
-			int ux_original = ux_orig;
-			bool need_update = true;
-
-			if (ux_state == SA_OPT_CLEAR) {
-				ux_orig = (ux_orig & SA_TYPE_ANIMATOR) ? (ux_orig & SA_TYPE_ANIMATOR) : 0;
-			} else if (ux_state & SA_OPT_SET) {
-				if (ux_state & SA_OPT_SET_PRIORITY)
-					ux_orig &= ~SCHED_ASSIST_UX_PRIORITY_MASK;
-				ux_orig |= ux_state & ~(SA_OPT_SET | SA_OPT_SET_PRIORITY);
-			} else if (ux_orig & ux_state) {
-				ux_orig &= ~ux_state;
-			} else {
-				need_update = false;
-			}
-
-			if (need_update) {
-				if (ux_original & SA_TYPE_SWIFT)
-					ux_orig |= SA_TYPE_SWIFT;
-				sa_update_task_boost(ux_task, true, ux_orig, false, 0);
-			}
+			sa_apply_ux_value(ux_task, ux_state);
 			put_task_struct(ux_task);
 		}
 	}
@@ -463,9 +479,63 @@ static ssize_t proc_ux_task_read(struct file *file, char __user *buf,
 	return simple_read_from_buffer(buf, count, ppos, buffer, len);
 }
 
+static long proc_ux_task_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+{
+	int data[3] = {0};
+	struct task_struct *task = NULL;
+	long ret = 0;
+
+	if (_IOC_TYPE(cmd) != UX_MAGIC)
+		return -ENOTTY;
+
+	switch (cmd) {
+	case CMD_UX_READ:
+		if (copy_from_user(data, (void __user *)arg, sizeof(int[2])))
+			return -EFAULT;
+		rcu_read_lock();
+		task = find_task_by_vpid(data[1]);
+		if (task)
+			get_task_struct(task);
+		rcu_read_unlock();
+		if (!task)
+			return -ESRCH;
+		if (data[0] != 0 && task->tgid != data[0])
+			ret = -EINVAL;
+		else
+			ret = sa_get_task_ux(task->pid);
+		put_task_struct(task);
+		return ret;
+	case CMD_UX_WRITE:
+		if (copy_from_user(data, (void __user *)arg, sizeof(int[3])))
+			return -EFAULT;
+		if (data[2] < 0)
+			return -EINVAL;
+		rcu_read_lock();
+		task = find_task_by_vpid(data[1]);
+		if (task)
+			get_task_struct(task);
+		rcu_read_unlock();
+		if (!task)
+			return -ESRCH;
+		if (data[0] != 0 && task->tgid != data[0]) {
+			put_task_struct(task);
+			return -EINVAL;
+		}
+		sa_apply_ux_value(task, data[2]);
+		put_task_struct(task);
+		return 0;
+	default:
+		return -ENOTTY;
+	}
+}
+
 static const struct proc_ops proc_ux_task_fops = {
 	.proc_read = proc_ux_task_read,
 	.proc_write = proc_ux_task_write,
+	.proc_ioctl = proc_ux_task_ioctl,
+#ifdef CONFIG_COMPAT
+	.proc_compat_ioctl = proc_ux_task_ioctl,
+#endif
 };
 
 static ssize_t proc_im_flag_write(struct file *file, const char __user *buf,
