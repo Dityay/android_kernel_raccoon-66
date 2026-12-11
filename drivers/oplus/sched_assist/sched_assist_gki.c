@@ -179,12 +179,29 @@ static void sa_update_task_boost(struct task_struct *p, bool set_ux, int ux_val,
 		       ((final_ux & (SCHED_ASSIST_UX_MASK | SA_TYPE_MQ_VIP)) || final_im);
 
 	if (should_boost) {
-		if (final_ux & (SA_TYPE_HEAVY | SA_TYPE_ANIMATOR | SA_TYPE_SWIFT)) {
-			target_uclamp = 512;
-			target_nice = -8;
+		bool has_ux = (final_ux & (SCHED_ASSIST_UX_MASK | SA_TYPE_MQ_VIP)) != 0;
+
+		if (global_lowend_plat_opt) {
+			if (final_ux & (SA_TYPE_HEAVY | SA_TYPE_ANIMATOR | SA_TYPE_SWIFT)) {
+				target_uclamp = 384;
+				target_nice = -6;
+			} else if (has_ux) {
+				target_uclamp = 192;
+				target_nice = -2;
+			} else {
+				target_uclamp = 0;
+				target_nice = -2;
+			}
 		} else {
-			target_uclamp = 300;
-			target_nice = -4;
+			if (final_ux & (SA_TYPE_HEAVY | SA_TYPE_ANIMATOR | SA_TYPE_SWIFT)) {
+				target_uclamp = 512;
+				target_nice = -8;
+			} else {
+				target_uclamp = 300;
+				target_nice = -4;
+			}
+			if (global_sched_assist_scene && target_uclamp > 0)
+				target_uclamp = min_t(unsigned int, target_uclamp + 128, 768);
 		}
 		if (!entry->boosted) {
 			snap_orig = true;
@@ -232,7 +249,8 @@ static void sa_update_task_boost(struct task_struct *p, bool set_ux, int ux_val,
 	}
 
 	if (do_apply) {
-		sa_apply_uclamp_min(p, max(orig_uclamp, target_uclamp));
+		if (target_uclamp > 0)
+			sa_apply_uclamp_min(p, max(orig_uclamp, target_uclamp));
 		if (p->policy == SCHED_NORMAL && task_nice(p) > target_nice)
 			set_user_nice(p, target_nice);
 	} else if (do_restore) {
@@ -657,14 +675,49 @@ static ssize_t proc_sched_impt_task_write(struct file *file, const char __user *
 	if (pid < 0 || pid > PID_MAX_DEFAULT)
 		return -EINVAL;
 
+	int old_au = -1, new_au = -1;
+	bool update_au = false;
+
 	mutex_lock(&impt_thd_mutex);
 	if (!strncmp(in_str[0], "fg", 2)) {
 		save_top_app_tgid = pid;
 		top_app_type = !strncmp(in_str[0], "fgLauncher", 10) ? 1 : 0;
 	} else if (!strncmp(in_str[0], "au", 2)) {
-		save_audio_tgid = pid;
+		if (save_audio_tgid != pid) {
+			old_au = save_audio_tgid;
+			new_au = pid;
+			save_audio_tgid = pid;
+			update_au = true;
+		}
 	}
 	mutex_unlock(&impt_thd_mutex);
+
+	if (update_au) {
+		struct task_struct *t;
+
+		if (old_au > 0) {
+			rcu_read_lock();
+			t = find_task_by_vpid(old_au);
+			if (t)
+				get_task_struct(t);
+			rcu_read_unlock();
+			if (t) {
+				sa_update_task_boost(t, false, 0, true, 0);
+				put_task_struct(t);
+			}
+		}
+		if (new_au > 0) {
+			rcu_read_lock();
+			t = find_task_by_vpid(new_au);
+			if (t)
+				get_task_struct(t);
+			rcu_read_unlock();
+			if (t) {
+				sa_update_task_boost(t, false, 0, true, 1);
+				put_task_struct(t);
+			}
+		}
+	}
 
 	return count;
 }
