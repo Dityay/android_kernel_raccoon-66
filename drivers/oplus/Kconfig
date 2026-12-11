@@ -31,4 +31,28 @@ config OPLUS_FEATURE_SIGKILL_DIAGNOSIS
 	tristate "OPLUS sigkill diagnosis"
 	default n
 
+config OPLUS_FEATURE_APP_MONITOR
+	tristate "OPLUS network app monitor"
+	default n
+
+config OPLUS_FEATURE_KERNEL_NETWORK_PARA
+	tristate "OPLUS network tuning & BBR"
+	default n
+
+config OPLUS_FEATURE_GAME_FIRST
+	tristate "OPLUS game first network priority"
+	default n
+
+config OPLUS_FEATURE_DATA_EVAL
+	tristate "OPLUS network score evaluation"
+	default n
+
+config OPLUS_FEATURE_DNS_HOOK
+	tristate "OPLUS DNS hook"
+	default n
+
+config OPLUS_FEATURE_STATS_CALC
+	tristate "OPLUS network stats calc"
+	default n
+
 endmenu
