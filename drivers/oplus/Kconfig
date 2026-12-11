@@ -91,4 +91,8 @@ config OPLUS_FEATURE_GAME_OPT
 	tristate "OPLUS GKI-safe game_opt adapter"
 	default n
 
+config OPLUS_FEATURE_HEALTHINFO
+	tristate "OPLUS GKI-safe HealthInfo monitor"
+	default n
+
 endmenu

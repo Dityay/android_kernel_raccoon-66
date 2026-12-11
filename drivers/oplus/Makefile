@@ -20,3 +20,4 @@ obj-$(CONFIG_OPLUS_FEATURE_STORAGE_IO_METRICS) += io_metrics/
 obj-$(CONFIG_OPLUS_FEATURE_MM_OSVELTE) += mm_osvelte/
 obj-$(CONFIG_OPLUS_FEATURE_SCHED_ASSIST) += sched_assist/
 obj-$(CONFIG_OPLUS_FEATURE_GAME_OPT) += game_opt/
+obj-$(CONFIG_OPLUS_FEATURE_HEALTHINFO) += healthinfo/
