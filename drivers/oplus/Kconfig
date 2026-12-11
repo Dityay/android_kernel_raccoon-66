@@ -83,4 +83,8 @@ config OPLUS_FEATURE_MM_OSVELTE
 	tristate "OPLUS mm_osvelte memory stat and lowmem debug"
 	default n
 
+config OPLUS_FEATURE_SCHED_ASSIST
+	tristate "OPLUS GKI-safe sched_assist UX adapter"
+	default n
+
 endmenu
