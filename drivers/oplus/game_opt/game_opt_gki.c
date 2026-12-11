@@ -196,9 +196,95 @@ static const struct proc_ops name##_proc_ops = {			\
 	.proc_write = go_##name##_write,				\
 }
 
+static void go_reapply_slot_uclamp(struct go_boost_slot *slot)
+{
+	struct task_struct *p;
+
+	mutex_lock(&slot->lock);
+	if (slot->boosted && slot->pid > 0) {
+		p = go_find_task(slot->pid);
+		if (p) {
+			if (!(p->flags & PF_KTHREAD) && !is_idle_task(p))
+				go_apply_uclamp_min(p, max(slot->orig_uclamp_min,
+							   slot->target_uclamp));
+			put_task_struct(p);
+		}
+	}
+	mutex_unlock(&slot->lock);
+}
+
+static void go_recalc_boost_targets(void)
+{
+	unsigned int r_uclamp = 512, u_uclamp = 384;
+
+	if (global_target_fps >= 120) {
+		r_uclamp = 640;
+		u_uclamp = 448;
+	} else if (global_target_fps >= 90) {
+		r_uclamp = 576;
+		u_uclamp = 416;
+	}
+
+	if (global_htb_enable > 0) {
+		r_uclamp = min_t(unsigned int, r_uclamp + 64, 768);
+		u_uclamp = min_t(unsigned int, u_uclamp + 64, 768);
+	}
+
+	mutex_lock(&render_slot.lock);
+	render_slot.target_uclamp = r_uclamp;
+	mutex_unlock(&render_slot.lock);
+
+	mutex_lock(&ui_assist_slot.lock);
+	ui_assist_slot.target_uclamp = u_uclamp;
+	mutex_unlock(&ui_assist_slot.lock);
+
+	go_reapply_slot_uclamp(&render_slot);
+	go_reapply_slot_uclamp(&ui_assist_slot);
+}
+
+static ssize_t go_htb_enable_read(struct file *file, char __user *buf,
+				  size_t count, loff_t *ppos)
+{
+	return go_int_read(file, buf, count, ppos, global_htb_enable);
+}
+
+static ssize_t go_htb_enable_write(struct file *file, const char __user *buf,
+				   size_t count, loff_t *ppos)
+{
+	ssize_t ret = go_int_write(buf, count, &global_htb_enable);
+
+	if (ret > 0)
+		go_recalc_boost_targets();
+	return ret;
+}
+
+static const struct proc_ops htb_enable_proc_ops = {
+	.proc_read = go_htb_enable_read,
+	.proc_write = go_htb_enable_write,
+};
+
+static ssize_t go_target_fps_read(struct file *file, char __user *buf,
+				  size_t count, loff_t *ppos)
+{
+	return go_int_read(file, buf, count, ppos, global_target_fps);
+}
+
+static ssize_t go_target_fps_write(struct file *file, const char __user *buf,
+				   size_t count, loff_t *ppos)
+{
+	ssize_t ret = go_int_write(buf, count, &global_target_fps);
+
+	if (ret > 0)
+		go_recalc_boost_targets();
+	return ret;
+}
+
+static const struct proc_ops target_fps_proc_ops = {
+	.proc_read = go_target_fps_read,
+	.proc_write = go_target_fps_write,
+};
+
 GO_INT_PROC_OPS(game_pid, global_game_pid);
-GO_INT_PROC_OPS(htb_enable, global_htb_enable);
-GO_INT_PROC_OPS(target_fps, global_target_fps);
 GO_INT_PROC_OPS(htb_strategy, global_htb_strategy);
 GO_INT_PROC_OPS(disable_cpufreq_limit, global_disable_cpufreq_limit);
 GO_INT_PROC_OPS(geas_ctrl, global_geas_ctrl);
